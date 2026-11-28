@@ -14,7 +14,7 @@ from starlette.exceptions import HTTPException
 from starlette.middleware import Middleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse, PlainTextResponse, Response
-from starlette.routing import Host, Mount, NoMatchFound, Route, Router, WebSocketRoute
+from starlette.routing import Host, Mount, NoMatchFound, Route, Router, WebSocketRoute, compile_path
 from starlette.testclient import TestClient
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from starlette.websockets import WebSocket, WebSocketDisconnect
@@ -280,6 +280,21 @@ def test_url_path_for_with_double_slash_path() -> None:
     router = Router([Route("/{path:path}", endpoint=homepage, name="catchall")])
     assert router.url_path_for("catchall", path="/example.org/a") == "/%2Fexample.org/a"
     assert router.url_path_for("catchall", path="\\example.org/a") == "/%5Cexample.org/a"
+
+
+def test_compile_path_is_anchored_at_the_end() -> None:
+    regex, _, _ = compile_path("/admin")
+    assert regex.match("/admin")
+    assert not regex.match("/admin\n")
+
+
+def test_route_does_not_match_trailing_newline(test_client_factory: TestClientFactory) -> None:
+    app = Starlette(routes=[Route("/admin", endpoint=func_homepage)])
+    client: TestClient = test_client_factory(app)
+
+    assert client.get("/admin").status_code == 200
+    assert client.get("/admin%0A").status_code == 404
+    assert client.get("/admin%0a").status_code == 404
 
 
 def test_url_path_for_with_placeholder_like_value() -> None:
