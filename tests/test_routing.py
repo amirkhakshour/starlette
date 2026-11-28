@@ -282,6 +282,19 @@ def test_url_path_for_with_double_slash_path() -> None:
     assert router.url_path_for("catchall", path="\\example.org/a") == "/%5Cexample.org/a"
 
 
+def test_url_path_for_escapes_delimiters_in_path() -> None:
+    router = Router([Route("/{path:path}", endpoint=homepage, name="catchall")])
+    assert router.url_path_for("catchall", path="a?next=https://evil.example") == "/a%3Fnext=https://evil.example"
+    assert router.url_path_for("catchall", path="a#fragment") == "/a%23fragment"
+
+
+def test_url_path_for_make_absolute_url_keeps_delimiters_in_path() -> None:
+    router = Router([Route("/files/{path:path}", endpoint=homepage, name="files")])
+    url = router.url_path_for("files", path="a?b#c")
+    assert url == "/files/a%3Fb%23c"
+    assert url.make_absolute_url(base_url="https://example.org") == "https://example.org/files/a%3Fb%23c"
+
+
 def test_url_path_for_with_placeholder_like_value() -> None:
     route = Route("/{category}/{id}", endpoint=homepage, name="route")
     assert route.url_path_for("route", category="{id}", id="42") == "/{id}/42"

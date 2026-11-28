@@ -200,7 +200,7 @@ class URLPath(str):
 
     def __new__(cls, path: str, protocol: Literal["http", "websocket", ""] = "", host: str = "") -> URLPath:
         assert protocol in ("http", "websocket", "")
-        path = path.replace("\\", "%5C")
+        path = path.replace("?", "%3F").replace("#", "%23").replace("\\", "%5C")
         if path.startswith("//"):
             # A leading `//` would be parsed as the authority.
             path = "/%2F" + path[2:]
