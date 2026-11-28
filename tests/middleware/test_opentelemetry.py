@@ -213,6 +213,62 @@ def test_http_span_uses_route_and_semantic_attributes(
     assert span.status.status_code == StatusCode.UNSET
 
 
+def test_http_span_redacts_sensitive_query_parameters(
+    test_client_factory: TestClientFactory,
+    tracer_provider: tuple[TracerProvider, InMemorySpanExporter],
+) -> None:
+    _, exporter = tracer_provider
+    app = Starlette(routes=[Route("/", homepage)], middleware=[Middleware(OpenTelemetryMiddleware)])
+
+    response = test_client_factory(app).get("/?token=SECRET123&client_id=public")
+
+    assert response.status_code == 200
+    span = get_span(exporter)
+    assert span.attributes is not None
+    assert span.attributes["url.query"] == "token=REDACTED&client_id=public"
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        pytest.param("access_token=secret", id="access-token"),
+        pytest.param("API_KEY=secret", id="uppercase"),
+        pytest.param("X-Amz-Signature=secret", id="signed-url"),
+        pytest.param("sig=secret", id="sig"),
+        pytest.param("password=secret", id="password"),
+        pytest.param("SessionID=secret", id="session"),
+    ],
+)
+def test_http_span_redacts_query_parameters_case_insensitively(
+    query: str,
+    test_client_factory: TestClientFactory,
+    tracer_provider: tuple[TracerProvider, InMemorySpanExporter],
+) -> None:
+    _, exporter = tracer_provider
+    app = Starlette(routes=[Route("/", homepage)], middleware=[Middleware(OpenTelemetryMiddleware)])
+
+    assert test_client_factory(app).get(f"/?{query}").status_code == 200
+
+    span = get_span(exporter)
+    assert span.attributes is not None
+    assert span.attributes["url.query"].endswith("=REDACTED")
+    assert "secret" not in span.attributes["url.query"]
+
+
+def test_http_span_keeps_benign_query_parameters(
+    test_client_factory: TestClientFactory,
+    tracer_provider: tuple[TracerProvider, InMemorySpanExporter],
+) -> None:
+    _, exporter = tracer_provider
+    app = Starlette(routes=[Route("/", homepage)], middleware=[Middleware(OpenTelemetryMiddleware)])
+
+    assert test_client_factory(app).get("/?page=2&search=starlette").status_code == 200
+
+    span = get_span(exporter)
+    assert span.attributes is not None
+    assert span.attributes["url.query"] == "page=2&search=starlette"
+
+
 def test_http_span_uses_nested_route(
     test_client_factory: TestClientFactory,
     tracer_provider: tuple[TracerProvider, InMemorySpanExporter],

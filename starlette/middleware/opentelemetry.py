@@ -14,6 +14,52 @@ from starlette.datastructures import URL
 from starlette.routing import Mount
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+_REDACTED = "REDACTED"
+
+# Query parameter names whose values frequently carry credentials (access tokens,
+# signed URL signatures, API keys, one-time codes). Matching is case-insensitive.
+_SENSITIVE_QUERY_PARAMS = frozenset(
+    {
+        "access_token",
+        "api_key",
+        "apikey",
+        "auth",
+        "code",
+        "credential",
+        "csrf",
+        "csrf_token",
+        "id_token",
+        "key",
+        "password",
+        "refresh_token",
+        "secret",
+        "session",
+        "session_id",
+        "sessionid",
+        "sig",
+        "signature",
+        "token",
+        "x-amz-credential",
+        "x-amz-security-token",
+        "x-amz-signature",
+        "x-goog-credential",
+        "x-goog-signature",
+        "xsrf",
+    }
+)
+
+
+def _redact_query(query: str) -> str:
+    """Replace the values of credential-bearing query parameters."""
+    parts = []
+    for part in query.split("&"):
+        name, sep, _ = part.partition("=")
+        if sep and name.lower() in _SENSITIVE_QUERY_PARAMS:
+            parts.append(f"{name}={_REDACTED}")
+        else:
+            parts.append(part)
+    return "&".join(parts)
+
 
 class OpenTelemetryMiddleware:
     """Create OpenTelemetry server spans for incoming HTTP requests.
@@ -73,7 +119,7 @@ class OpenTelemetryMiddleware:
             if original_method != method:
                 attributes["http.request.method_original"] = original_method
             if url.query:
-                attributes["url.query"] = url.query
+                attributes["url.query"] = _redact_query(url.query)
             if url.hostname is not None:
                 attributes["server.address"] = url.hostname
                 server = scope.get("server")
