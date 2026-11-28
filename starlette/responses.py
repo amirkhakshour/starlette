@@ -432,12 +432,16 @@ class FileResponse(Response):
         elif send_pathsend:
             await send({"type": "http.response.pathsend", "path": str(self.path)})
         else:
+            remaining = int(self.headers["content-length"])
             async with self._open_file() as file:
-                more_body = True
-                while more_body:
-                    chunk = await file.read(self.chunk_size)
-                    more_body = len(chunk) == self.chunk_size
-                    await send({"type": "http.response.body", "body": chunk, "more_body": more_body})
+                while True:
+                    chunk = await file.read(min(self.chunk_size, remaining)) if remaining else b""
+                    if remaining and not chunk:
+                        raise RuntimeError(f"File at path {self.path} is shorter than expected.")
+                    remaining -= len(chunk)
+                    await send({"type": "http.response.body", "body": chunk, "more_body": remaining > 0})
+                    if not remaining:
+                        break
 
     async def _handle_single_range(
         self, send: Send, start: int, end: int, file_size: int, send_header_only: bool
@@ -451,12 +455,12 @@ class FileResponse(Response):
         else:
             async with self._open_file() as file:
                 await file.seek(start)
-                more_body = True
-                while more_body:
+                while start < end:
                     chunk = await file.read(min(self.chunk_size, end - start))
+                    if not chunk:
+                        raise RuntimeError(f"File at path {self.path} is shorter than expected.")
                     start += len(chunk)
-                    more_body = len(chunk) == self.chunk_size and start < end
-                    await send({"type": "http.response.body", "body": chunk, "more_body": more_body})
+                    await send({"type": "http.response.body", "body": chunk, "more_body": start < end})
 
     async def _handle_multiple_ranges(
         self,
