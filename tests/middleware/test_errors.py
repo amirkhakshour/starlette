@@ -28,6 +28,24 @@ def test_handler(
     assert response.json() == {"detail": "Server Error"}
 
 
+def test_handler_can_read_request_body(test_client_factory: TestClientFactory) -> None:
+    bodies: list[bytes] = []
+
+    async def app(scope: Scope, receive: Receive, send: Send) -> None:
+        raise RuntimeError("Something went wrong")
+
+    async def error_500(request: Request, exc: Exception) -> JSONResponse:
+        bodies.append(await request.body())
+        return JSONResponse({"detail": "Server Error"}, status_code=500)
+
+    app = ServerErrorMiddleware(app, handler=error_500)
+    client = test_client_factory(app, raise_server_exceptions=False)
+    response = client.post("/", content=b"REQUEST-BODY")
+
+    assert response.status_code == 500
+    assert bodies == [b"REQUEST-BODY"]
+
+
 def test_debug_text(test_client_factory: TestClientFactory) -> None:
     async def app(scope: Scope, receive: Receive, send: Send) -> None:
         raise RuntimeError("Something went wrong")

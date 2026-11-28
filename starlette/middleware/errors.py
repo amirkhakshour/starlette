@@ -163,7 +163,7 @@ class ServerErrorMiddleware:
         try:
             await self.app(scope, receive, _send)
         except Exception as exc:
-            request = Request(scope)
+            request = Request(scope, receive, send)
             if self.debug:
                 # In debug mode, return traceback responses.
                 response = await run_in_threadpool(self.debug_response, request, exc)
