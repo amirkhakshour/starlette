@@ -119,32 +119,35 @@ class WebSocket(HTTPConnection[StateT]):
         if message["type"] == "websocket.disconnect":
             raise WebSocketDisconnect(message["code"], message.get("reason"))
 
+    async def _receive_frame(self, key: str) -> Any:
+        message = await self.receive()
+        self._raise_on_disconnect(message)
+        if key not in message:
+            expected = "text" if key == "text" else "binary"
+            received = "binary" if "bytes" in message else "text"
+            raise RuntimeError(f"Expected a {expected} message, but received a {received} message.")
+        return message[key]
+
     async def receive_text(self) -> str:
         if self.application_state != WebSocketState.CONNECTED:
             raise WebSocketDisconnected('WebSocket is not connected. Need to call "accept" first.')
-        message = await self.receive()
-        self._raise_on_disconnect(message)
-        return cast(str, message["text"])
+        return cast(str, await self._receive_frame("text"))
 
     async def receive_bytes(self) -> bytes:
         if self.application_state != WebSocketState.CONNECTED:
             raise WebSocketDisconnected('WebSocket is not connected. Need to call "accept" first.')
-        message = await self.receive()
-        self._raise_on_disconnect(message)
-        return cast(bytes, message["bytes"])
+        return cast(bytes, await self._receive_frame("bytes"))
 
     async def receive_json(self, mode: str = "text") -> Any:
         if mode not in {"text", "binary"}:
             raise RuntimeError('The "mode" argument should be "text" or "binary".')
         if self.application_state != WebSocketState.CONNECTED:
             raise WebSocketDisconnected('WebSocket is not connected. Need to call "accept" first.')
-        message = await self.receive()
-        self._raise_on_disconnect(message)
 
         if mode == "text":
-            text = message["text"]
+            text = cast(str, await self._receive_frame("text"))
         else:
-            text = message["bytes"].decode("utf-8")
+            text = cast(bytes, await self._receive_frame("bytes")).decode("utf-8")
         return json.loads(text)
 
     async def iter_text(self) -> AsyncIterator[str]:

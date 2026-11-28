@@ -605,6 +605,54 @@ def test_receive_json_before_accept(test_client_factory: TestClientFactory) -> N
             pass  # pragma: no cover
 
 
+def test_receive_text_on_binary_frame(test_client_factory: TestClientFactory) -> None:
+    async def app(scope: Scope, receive: Receive, send: Send) -> None:
+        websocket = WebSocket(scope, receive=receive, send=send)
+        await websocket.accept()
+        await websocket.receive_text()
+
+    client = test_client_factory(app)
+    with pytest.raises(RuntimeError, match="Expected a text message, but received a binary message."):
+        with client.websocket_connect("/") as websocket:
+            websocket.send_bytes(b"binary")
+
+
+def test_receive_bytes_on_text_frame(test_client_factory: TestClientFactory) -> None:
+    async def app(scope: Scope, receive: Receive, send: Send) -> None:
+        websocket = WebSocket(scope, receive=receive, send=send)
+        await websocket.accept()
+        await websocket.receive_bytes()
+
+    client = test_client_factory(app)
+    with pytest.raises(RuntimeError, match="Expected a binary message, but received a text message."):
+        with client.websocket_connect("/") as websocket:
+            websocket.send_text("text")
+
+
+@pytest.mark.parametrize(
+    ("mode", "sent_text"),
+    [("text", False), ("binary", True)],
+    ids=["json-text-on-binary", "json-binary-on-text"],
+)
+def test_receive_json_on_wrong_frame_type(
+    mode: str, sent_text: bool, test_client_factory: TestClientFactory
+) -> None:
+    async def app(scope: Scope, receive: Receive, send: Send) -> None:
+        websocket = WebSocket(scope, receive=receive, send=send)
+        await websocket.accept()
+        await websocket.receive_json(mode=mode)
+
+    client = test_client_factory(app)
+    expected = "text" if mode == "text" else "binary"
+    received = "text" if sent_text else "binary"
+    with pytest.raises(RuntimeError, match=f"Expected a {expected} message, but received a {received} message."):
+        with client.websocket_connect("/") as websocket:
+            if sent_text:
+                websocket.send_text('{"test": "data"}')
+            else:
+                websocket.send_bytes(b'{"test": "data"}')
+
+
 def test_send_before_accept(test_client_factory: TestClientFactory) -> None:
     async def app(scope: Scope, receive: Receive, send: Send) -> None:
         websocket = WebSocket(scope, receive=receive, send=send)
