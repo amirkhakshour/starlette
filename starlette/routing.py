@@ -255,8 +255,13 @@ class Route(BaseRoute):
             match = self.path_regex.match(route_path)
             if match:
                 matched_params = match.groupdict()
-                for key, value in matched_params.items():
-                    matched_params[key] = self.param_convertors[key].convert(value)
+                try:
+                    for key, value in matched_params.items():
+                        matched_params[key] = self.param_convertors[key].convert(value)
+                except ValueError:
+                    # The path segment matched the convertor's regex but its value
+                    # cannot be converted (e.g. an integer too long to parse).
+                    return Match.NONE, {}
                 path_params = dict(scope.get("path_params", {}))
                 path_params.update(matched_params)
                 child_scope = {"endpoint": self.endpoint, "path_params": path_params}
@@ -340,8 +345,13 @@ class WebSocketRoute(BaseRoute):
             match = self.path_regex.match(route_path)
             if match:
                 matched_params = match.groupdict()
-                for key, value in matched_params.items():
-                    matched_params[key] = self.param_convertors[key].convert(value)
+                try:
+                    for key, value in matched_params.items():
+                        matched_params[key] = self.param_convertors[key].convert(value)
+                except ValueError:
+                    # The path segment matched the convertor's regex but its value
+                    # cannot be converted (e.g. an integer too long to parse).
+                    return Match.NONE, {}
                 path_params = dict(scope.get("path_params", {}))
                 path_params.update(matched_params)
                 child_scope = {"endpoint": self.endpoint, "path_params": path_params}
@@ -408,8 +418,13 @@ class Mount(BaseRoute):
             match = self.path_regex.match(route_path)
             if match:
                 matched_params = match.groupdict()
-                for key, value in matched_params.items():
-                    matched_params[key] = self.param_convertors[key].convert(value)
+                try:
+                    for key, value in matched_params.items():
+                        matched_params[key] = self.param_convertors[key].convert(value)
+                except ValueError:
+                    # The path segment matched the convertor's regex but its value
+                    # cannot be converted (e.g. an integer too long to parse).
+                    return Match.NONE, {}
                 remaining_path = "/" + matched_params.pop("path")
                 matched_path = route_path[: -len(remaining_path)]
                 path_params = dict(scope.get("path_params", {}))
@@ -495,8 +510,13 @@ class Host(BaseRoute):
             match = self.host_regex.match(host)
             if match:
                 matched_params = match.groupdict()
-                for key, value in matched_params.items():
-                    matched_params[key] = self.param_convertors[key].convert(value)
+                try:
+                    for key, value in matched_params.items():
+                        matched_params[key] = self.param_convertors[key].convert(value)
+                except ValueError:
+                    # The path segment matched the convertor's regex but its value
+                    # cannot be converted (e.g. an integer too long to parse).
+                    return Match.NONE, {}
                 path_params = dict(scope.get("path_params", {}))
                 path_params.update(matched_params)
                 child_scope = {"path_params": path_params, "endpoint": self.app}

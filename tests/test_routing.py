@@ -262,6 +262,16 @@ def test_route_converters(client: TestClient) -> None:
     )
 
 
+def test_route_convertor_value_that_cannot_be_converted_is_not_matched(
+    test_client_factory: TestClientFactory,
+) -> None:
+    app = Starlette(routes=[Route("/items/{id:int}", endpoint=func_homepage)])
+    client: TestClient = test_client_factory(app)
+
+    assert client.get("/items/123").status_code == 200
+    assert client.get(f"/items/{'9' * 5000}").status_code == 404
+
+
 def test_url_path_for() -> None:
     assert app.url_path_for("homepage") == "/"
     assert app.url_path_for("user", username="tomchristie") == "/users/tomchristie"
